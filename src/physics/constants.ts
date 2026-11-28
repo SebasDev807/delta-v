@@ -1,6 +1,6 @@
 export const G = 6.67430e-11; // Constante Gravitacional Universal in m^3 kg^-1 s^-2
 
-export const EARTH_MASS = 5.972e24; // Masa de la Tierra in kg
+export const EARTH_MASS = 5.9722e24; // Masa de la Tierra en kg
 export const MOON_MASS = 7.342e22; // Masa de la Luna in kg
 
 export const EARTH_RADIUS = 6_371_000; // Radio de la Tierra in meters

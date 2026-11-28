@@ -28,9 +28,9 @@ flowchart TD
 | `physics/integrator.ts` | Actualizar posiciones y velocidades con paso fijo | Gestionar botones |
 | `physics/diagnostics.ts` | Calcular distancia, rapidez relativa y energía | Modificar la escena |
 | `simulation/CelestialBody.ts` | Declarar propiedades y vectores de un cuerpo | Ejecutar física por sí mismo |
-| `simulation/Simulation.ts` | Configurar el sistema Tierra–Luna y actualizarlo | Manejar Canvas |
+| `simulation/Simulation.ts` | Configurar el sistema Tierra–Luna, actualizarlo y registrar el tiempo de los pasos completados | Manejar Canvas |
 | `rendering/Renderer.ts` | Transformar coordenadas, renderizar, cámara, selección y trayectorias | Cambiar masas o fuerzas |
-| `main.ts` | Componer módulos, eventos, panel y reloj | Reimplementar la gravedad |
+| `main.ts` | Componer módulos, eventos y panel, y programar pasos a partir del tiempo real | Reimplementar la gravedad |
 | `style.css` | Diseño flotante y estados visuales | Calcular órbitas |
 
 ## Orden de actualización

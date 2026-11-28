@@ -8,6 +8,7 @@ import {
   relativeSpeed,
   totalMechanicalEnergy,
 } from "./physics/diagnostics";
+import { CoincidentBodiesError } from "./physics/gravity";
 
 import type { VectorReference } from "./rendering/interfaces";
 import { Simulation } from "./simulation/Simulation";
@@ -68,6 +69,7 @@ function main(): void {
       <!-- Panel de información orbital -->
       <aside class="floating-panel">
         <h2>Datos orbitales</h2>
+        <div id="simulation-error" class="simulation-error" role="alert"></div>
 
         <div class="metric">
           <span>Tiempo transcurrido</span>
@@ -643,13 +645,15 @@ function main(): void {
   );
 
 
-  let simulation = new Simulation();
+  const simulation = new Simulation();
 
   const physicsDt = 60;
   let timeScale = Number(timeScaleSelect.value);
   let isPaused = false;
+  let simulationError: CoincidentBodiesError | null = null;
+  const errorMessage = requireElement<HTMLElement>("#simulation-error");
+  const status = requireElement<HTMLElement>("#status");
 
-  let simulatedSeconds = 0;
   let accumulator = 0;
   let lastFrameTime = performance.now();
 
@@ -712,7 +716,7 @@ function main(): void {
       100;
 
     requireElement<HTMLElement>("#elapsed").textContent =
-      `${(simulatedSeconds / 86400).toFixed(2)} días`;
+      `${(simulation.simulatedSeconds / 86400).toFixed(2)} días`;
 
     requireElement<HTMLElement>("#distance").textContent =
       `${(distance / 1000).toLocaleString("es-CO", {
@@ -730,14 +734,22 @@ function main(): void {
     ).textContent = `${energyError.toExponential(3)} %`;
   };
 
-  /**
-   * Reinicia el sistema a sus condiciones iniciales.
-   */
-  const reset = (): void => {
-    simulation = new Simulation();
+  /** Refleja la pausa y muestra el aviso cuando es necesario reiniciar. */
+  const updatePauseControls = (): void => {
+    pauseButton.textContent = isPaused ? "Reanudar" : "Pausar";
+    pauseButton.disabled = simulationError !== null;
+    status.textContent = isPaused ? "En pausa" : "En ejecución";
+    errorMessage.textContent = simulationError
+      ? `Simulación pausada: ${simulationError.message} Pulsa Reiniciar.`
+      : "";
+  };
 
-    simulatedSeconds = 0;
+  /** Reinicia el sistema a sus condiciones iniciales y limpia el aviso del HUD. */
+  const reset = (): void => {
+    simulation.reset();
+
     accumulator = 0;
+    simulationError = null;
 
     initialEnergy = totalMechanicalEnergy(
       simulation.bodies
@@ -746,6 +758,7 @@ function main(): void {
     // Reconstruir el historial visual.
     renderer.clearTrails();
 
+    updatePauseControls();
     updateHud();
   };
 
@@ -770,14 +783,9 @@ function main(): void {
 
 
   pauseButton.addEventListener("click", () => {
+    if (simulationError) return;
     isPaused = !isPaused;
-
-    pauseButton.textContent = isPaused
-      ? "Reanudar"
-      : "Pausar";
-
-    requireElement<HTMLElement>("#status").textContent =
-      isPaused ? "En pausa" : "En ejecución";
+    updatePauseControls();
   });
 
   resetButton.addEventListener("click", reset);
@@ -828,8 +836,17 @@ function main(): void {
       accumulator += delta * timeScale;
 
       while (accumulator >= physicsDt) {
-        simulation.update(physicsDt);
-        simulatedSeconds += physicsDt;
+        try {
+          simulation.update(physicsDt);
+        } catch (error) {
+          if (!(error instanceof CoincidentBodiesError)) throw error;
+
+          simulationError = error;
+          isPaused = true;
+          accumulator = 0;
+          updatePauseControls();
+          break;
+        }
         accumulator -= physicsDt;
       }
     }
@@ -843,7 +860,7 @@ function main(): void {
       getVectorReference()
     );
 
-    updateHud();
+    if (!simulationError) updateHud();
 
     requestAnimationFrame(frame);
   };

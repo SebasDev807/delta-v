@@ -1,6 +1,13 @@
 import { G } from "./constants";
 import type { CelestialBody, Vector2D } from "../simulation/CelestialBody";
 
+/** Indica que la gravedad no está definida para dos cuerpos en la misma posición. */
+export class CoincidentBodiesError extends Error {
+    constructor() {
+        super("Dos cuerpos ocupan la misma posición.");
+        this.name = "CoincidentBodiesError";
+    }
+}
 
 /**
  * Calcula la aceleración gravitacional producida por un cuerpo
@@ -11,6 +18,8 @@ import type { CelestialBody, Vector2D } from "../simulation/CelestialBody";
  *
  * @returns Vector de aceleración en metros por segundo
  * al cuadrado (m/s²).
+ *
+ * @throws {@link CoincidentBodiesError} Si la distancia entre los cuerpos es cero.
  *
  * @remarks
  * Implementa la expresión vectorial:
@@ -32,8 +41,8 @@ export const gravitationalAcceleration = (
     // Calcula la distancia al cuadrado, necestario para la ley de gravitación universal
     const distanceSquared = dx * dx + dy * dy;
 
-    if(distanceSquared === 0) {
-        return { x: 0, y: 0 }; // Evita la división por cero si los cuerpos están en la misma posición
+    if (distanceSquared === 0) {
+        throw new CoincidentBodiesError();
     }
 
     // Calcula la magnitud de la aceleración gravitacional usando la ley de gravitación universal

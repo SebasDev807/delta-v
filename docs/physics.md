@@ -37,7 +37,7 @@ Para el cuerpo `i` atraído por el `j`:
 \vec a_{i\leftarrow j}=Gm_j \frac{\vec r_j-\vec r_i}{|\vec r_j-\vec r_i|^3}
 \]
 
-La aceleración total es la suma vectorial de las contribuciones de los demás cuerpos. El cálculo directo tiene complejidad O(N²).
+La aceleración total es la suma vectorial de las contribuciones de los demás cuerpos. El cálculo directo tiene complejidad O(N²). Si dos cuerpos ocupan exactamente la misma posición, el cálculo gravitacional lanza `CoincidentBodiesError`.
 
 ## Integración temporal
 
@@ -53,12 +53,15 @@ Con paso fijo `Δt`, Velocity Verlet utiliza:
 
 Primero se actualizan **todas** las posiciones, luego se recalculan las aceleraciones y finalmente las velocidades; así se evita depender del orden de los cuerpos.
 
+Si un paso falla, la simulación restaura las posiciones, velocidades y aceleraciones previas y conserva el tiempo simulado. Ante una distancia cero, la interfaz pausa la integración, conserva las últimas métricas mostradas y señala en el HUD que hay que reiniciar. Los controles de cámara siguen disponibles. Después de reiniciar se puede reanudar la simulación.
+
 ## Condiciones iniciales circulares
 
 - Masa total: `M = M_T + M_L`.
 - Distancias al baricentro: `r_T = d M_L / M`, `r_L = d M_T / M`.
 - Velocidad angular: `ω = sqrt(G M / d³)`.
 - Velocidades iniciales tangenciales y opuestas: `v_T = ωr_T`, `v_L = ωr_L`.
+- Aceleraciones iniciales: se calculan por gravitación a partir de las posiciones iniciales, tanto al crear la simulación como al reiniciarla. El reinicio devuelve el tiempo simulado a cero.
 
 La velocidad relativa circular inicial es aproximadamente **1.024 km/s**. La posición del baricentro está aproximadamente a **4 670 km** del centro de la Tierra.
 
@@ -79,7 +82,7 @@ El signo negativo de la energía total es compatible con una órbita gravitacion
 4. Observar la variación de energía: debe ser pequeña y no crecer sin control con este escenario estable.
 5. Repetir con `physicsDt` más pequeño y comparar la convergencia.
 6. Pausar o mover cámara: no debe cambiar la física.
-7. Probar casos de distancia exactamente cero: el modelo actualmente lanza un error, ya que no incluye colisiones.
+7. Probar una distancia cero al inicio y durante un paso. Comprobar que la gravedad lanza `CoincidentBodiesError` y que el paso fallido conserva el estado y el tiempo previos.
 
 ## Limitaciones y precauciones
 

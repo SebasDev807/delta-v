@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { EARTH_MASS, EARTH_MOON_DISTANCE, G } from "../physics/constants";
 import { distanceBetween, relativeSpeed, totalMechanicalEnergy } from "../physics/diagnostics";
+import { CoincidentBodiesError } from "../physics/gravity";
 import type { CelestialBody } from "./CelestialBody";
 import { Simulation } from "./Simulation";
 
@@ -85,13 +86,10 @@ describe("Simulación Tierra–Luna", () => {
   });
 
   it("restaura el estado inicial y las aceleraciones al reiniciar la simulación", () => {
-    const simulacion: Simulation & { reset?: () => void } = new Simulation();
+    const simulacion = new Simulation();
     const estadoInicial = new Simulation().bodies;
     simulacion.update(60);
 
-    if (typeof simulacion.reset !== "function") {
-      throw new Error("La interfaz prevista Simulation.reset(): void aún no está implementada.");
-    }
     simulacion.reset();
 
     expect(simulacion.bodies.map(({ position, velocity }) => ({ position, velocity }))).toEqual(
@@ -100,6 +98,54 @@ describe("Simulación Tierra–Luna", () => {
     const [tierra, luna] = simulacion.bodies;
     comprobarAceleracion(tierra, luna);
     comprobarAceleracion(luna, tierra);
+  });
+
+  it("conserva el estado y el tiempo si los cuerpos ya coinciden al comenzar el paso", () => {
+    const simulacion = new Simulation();
+    simulacion.update(60);
+    const [tierra, luna] = simulacion.bodies;
+    luna.position = { ...tierra.position };
+    const estadoAnterior = structuredClone(simulacion.bodies);
+
+    expect(() => simulacion.update(60)).toThrow(CoincidentBodiesError);
+
+    expect(simulacion.bodies).toStrictEqual(estadoAnterior);
+    expect(simulacion.simulatedSeconds).toBe(60);
+  });
+
+  it("restaura el estado completo y conserva el tiempo si los cuerpos coinciden durante el paso", () => {
+    const simulacion = new Simulation();
+    simulacion.update(60);
+    const [tierra, luna] = simulacion.bodies;
+    tierra.position = { x: -2, y: 0 };
+    luna.position = { x: 2, y: 0 };
+    tierra.velocity = { x: 1, y: 0 };
+    luna.velocity = { x: -1, y: 0 };
+    // Con 2 m/s² hacia el centro, cada cuerpo llega al origen en un paso de 1 s.
+    tierra.mass = luna.mass = 32 / G;
+    const estadoAnterior = structuredClone(simulacion.bodies);
+
+    expect(() => simulacion.update(1)).toThrow(CoincidentBodiesError);
+
+    expect(simulacion.bodies).toStrictEqual(estadoAnterior);
+    expect(simulacion.simulatedSeconds).toBe(60);
+  });
+
+  it("tras un fallo, el reinicio pone el reloj a cero y permite avanzar normalmente", () => {
+    const simulacion = new Simulation();
+    simulacion.update(60);
+    const [tierra, luna] = simulacion.bodies;
+    luna.position = { ...tierra.position };
+    expect(() => simulacion.update(60)).toThrow(CoincidentBodiesError);
+
+    simulacion.reset();
+    expect(simulacion.simulatedSeconds).toBe(0);
+    simulacion.update(60);
+
+    const referencia = new Simulation();
+    referencia.update(60);
+    expect(simulacion.bodies).toStrictEqual(referencia.bodies);
+    expect(simulacion.simulatedSeconds).toBe(60);
   });
 
   it.each([60, 30])("conserva la energía durante 30 días con un paso de %i s", (dt) => {
