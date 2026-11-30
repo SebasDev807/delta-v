@@ -32,8 +32,11 @@ function requireElement<T extends HTMLElement>(
   return element;
 }
 
-/** Consulta de medios que define una pantalla estrecha (coincide con `style.css`). */
-const NARROW_SCREEN_QUERY = "(max-width: 768px)";
+/**
+ * Consulta de medios que define una pantalla estrecha (coincide con `style.css`).
+ * Incluye los móviles en horizontal, que superan los 768 px de ancho pero tienen poco alto.
+ */
+const NARROW_SCREEN_QUERY = "(max-width: 768px), (max-height: 500px)";
 
 /** Textos del botón que muestra u oculta un panel. */
 interface PanelToggleLabels {
@@ -50,9 +53,11 @@ interface PanelToggle {
 }
 
 /**
- * Hace que un panel flotante se pueda mostrar u ocultar con un botón externo.
+ * Hace que un panel flotante se pueda mostrar u ocultar con uno o varios botones externos.
  *
- * @param toggle - Botón fuera del panel; su `aria-controls` debe apuntar al `id` del panel.
+ * @param toggles - Botones fuera del panel; su `aria-controls` debe apuntar al `id` del panel.
+ * Todos alternan el mismo estado y lo reflejan (p. ej. el del encabezado en escritorio
+ * y el de la barra inferior en móvil).
  * @param panel - Panel que se muestra u oculta.
  * @param labels - Textos del botón en cada estado.
  * @param initialOpen - Decide el estado inicial según si la pantalla es estrecha.
@@ -66,7 +71,7 @@ interface PanelToggle {
  * tabulación sin destruirlo: valores de controles, pausa y cámara se conservan.
  */
 function setupPanelToggle(
-  toggle: HTMLButtonElement,
+  toggles: readonly HTMLButtonElement[],
   panel: HTMLElement,
   labels: PanelToggleLabels,
   initialOpen: (isNarrow: boolean) => boolean
@@ -78,14 +83,18 @@ function setupPanelToggle(
   const setOpen = (open: boolean): void => {
     isOpen = open;
     panel.hidden = !open;
-    toggle.setAttribute("aria-expanded", String(open));
-    toggle.textContent = open ? labels.hide : labels.show;
+    for (const toggle of toggles) {
+      toggle.setAttribute("aria-expanded", String(open));
+      toggle.textContent = open ? labels.hide : labels.show;
+    }
   };
 
-  toggle.addEventListener("click", () => {
-    userHasChosen = true;
-    setOpen(!isOpen);
-  });
+  for (const toggle of toggles) {
+    toggle.addEventListener("click", () => {
+      userHasChosen = true;
+      setOpen(!isOpen);
+    });
+  }
 
   narrowScreen.addEventListener("change", (event) => {
     if (!userHasChosen) setOpen(initialOpen(event.matches));
@@ -162,6 +171,12 @@ function main(scenario: Scenario, presentation: ScenarioPresentation): void {
         <h2>Datos orbitales</h2>
         <div id="simulation-error" class="simulation-error" role="alert"></div>
       </aside>
+
+      <!--
+        Dock de controles: en escritorio no genera caja (display: contents);
+        en móvil es una barra inferior fija que se expande hacia arriba.
+      -->
+      <div class="controls-dock">
 
       <!-- Panel de controles -->
       <section id="simulation-controls" class="floating-controls" aria-label="Controles">
@@ -303,6 +318,25 @@ function main(scenario: Scenario, presentation: ScenarioPresentation): void {
         </div>
       </section>
 
+      <!-- Barra compacta inferior, solo visible en móvil -->
+      <div class="dock-bar">
+        <button
+          id="dock-controls-toggle"
+          class="panel-toggle"
+          type="button"
+          aria-controls="simulation-controls"
+          aria-expanded="true"
+        >
+          Ocultar controles
+        </button>
+
+        <button id="dock-pause" class="panel-toggle" type="button">
+          Pausar
+        </button>
+      </div>
+
+      </div>
+
     </div>
     </div>
   </div>
@@ -313,6 +347,10 @@ function main(scenario: Scenario, presentation: ScenarioPresentation): void {
 
   const pauseButton =
     requireElement<HTMLButtonElement>("#pause");
+
+  // Acceso directo a la pausa en la barra inferior móvil.
+  const dockPauseButton =
+    requireElement<HTMLButtonElement>("#dock-pause");
 
   const resetButton =
     requireElement<HTMLButtonElement>("#reset");
@@ -725,8 +763,10 @@ function main(scenario: Scenario, presentation: ScenarioPresentation): void {
 
   /** Refleja la pausa y muestra el aviso cuando es necesario reiniciar. */
   const updatePauseControls = (): void => {
-    pauseButton.textContent = isPaused ? "Reanudar" : "Pausar";
-    pauseButton.disabled = simulationError !== null;
+    for (const button of [pauseButton, dockPauseButton]) {
+      button.textContent = isPaused ? "Reanudar" : "Pausar";
+      button.disabled = simulationError !== null;
+    }
     status.textContent = isPaused ? "En pausa" : "En ejecución";
     errorMessage.textContent = simulationError
       ? `Simulación pausada: ${simulationError.message} Pulsa Reiniciar.`
@@ -771,11 +811,15 @@ function main(scenario: Scenario, presentation: ScenarioPresentation): void {
   };
 
 
-  pauseButton.addEventListener("click", () => {
+  /** Alterna la pausa desde el panel o desde la barra inferior móvil. */
+  const togglePause = (): void => {
     if (simulationError) return;
     isPaused = !isPaused;
     updatePauseControls();
-  });
+  };
+
+  pauseButton.addEventListener("click", togglePause);
+  dockPauseButton.addEventListener("click", togglePause);
 
   resetButton.addEventListener("click", reset);
 
@@ -801,7 +845,10 @@ function main(scenario: Scenario, presentation: ScenarioPresentation): void {
   window.addEventListener("resize", resize);
 
   setupPanelToggle(
-    requireElement<HTMLButtonElement>("#controls-toggle"),
+    [
+      requireElement<HTMLButtonElement>("#controls-toggle"),
+      requireElement<HTMLButtonElement>("#dock-controls-toggle"),
+    ],
     requireElement<HTMLElement>("#simulation-controls"),
     { hide: "Ocultar controles", show: "Mostrar controles" },
     (isNarrow) => !isNarrow
@@ -809,7 +856,7 @@ function main(scenario: Scenario, presentation: ScenarioPresentation): void {
 
   // Los datos empiezan visibles siempre; en móvil se muestran como barra superior.
   const dataPanel = setupPanelToggle(
-    requireElement<HTMLButtonElement>("#data-toggle"),
+    [requireElement<HTMLButtonElement>("#data-toggle")],
     hud,
     { hide: "Ocultar datos", show: "Mostrar datos" },
     () => true

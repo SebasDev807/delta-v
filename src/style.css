@@ -67,9 +67,12 @@ body {
   padding-right: 5px;
 }
 
-/* Ambos paneles conservan su apariencia de vidrio. */
+/*
+ * Ambos paneles conservan su apariencia de vidrio. Los controles van dentro
+ * de `.controls-dock`, por eso no son hijos directos de la barra lateral.
+ */
 .floating-sidebar > .floating-panel,
-.floating-sidebar > .floating-controls {
+.floating-sidebar .floating-controls {
   position: relative;
   top: auto;
   bottom: auto;
@@ -81,7 +84,20 @@ body {
 }
 
 /* `hidden` debe ganar a cualquier `display` de los paneles. */
-.floating-sidebar > [hidden] {
+.floating-sidebar > [hidden],
+.controls-dock > [hidden] {
+  display: none;
+}
+
+/*
+ * En escritorio el dock no genera caja: los controles siguen en la barra
+ * lateral y la barra inferior compacta no se muestra.
+ */
+.controls-dock {
+  display: contents;
+}
+
+.dock-bar {
   display: none;
 }
 
@@ -99,7 +115,8 @@ body {
   background: transparent;
 }
 
-@media (max-width: 768px) {
+/* Pantallas estrechas y móviles en horizontal (igual que `NARROW_SCREEN_QUERY`). */
+@media (max-width: 768px), (max-height: 500px) {
   .overlay-layer {
     inset: 12px;
     gap: 12px;
@@ -413,14 +430,14 @@ button {
 @media (max-width: 560px) {
   /*
    * Encabezado compacto en dos filas: título y estado arriba,
-   * los dos botones de paneles a partes iguales debajo.
+   * el botón de datos debajo (el de controles vive en la barra inferior).
    */
   .floating-header {
     display: grid;
     grid-template-columns: 1fr 1fr;
     grid-template-areas:
       "title status"
-      "data controls";
+      "data data";
     align-items: center;
     gap: 10px 8px;
   }
@@ -444,10 +461,6 @@ button {
 
   #data-toggle {
     grid-area: data;
-  }
-
-  #controls-toggle {
-    grid-area: controls;
   }
 
   .panel-toggle {
@@ -548,4 +561,100 @@ button {
   background: rgba(30, 41, 59, 0.45);
   border-radius: 8px;
   font-size: 12px;
+}
+
+/*
+ * Móvil (vertical u horizontal): los controles pasan a una barra inferior fija.
+ * Debe coincidir con `NARROW_SCREEN_QUERY` en `main.ts`.
+ */
+@media (max-width: 768px), (max-height: 500px) {
+  /* El botón de controles del encabezado se sustituye por el de la barra. */
+  #controls-toggle {
+    display: none;
+  }
+
+  /*
+   * Dock anclado abajo: la barra va al final, así que el panel crece hacia
+   * arriba y «Ocultar controles» sigue a mano. Respeta el área segura.
+   */
+  .controls-dock {
+    position: fixed;
+    left: max(12px, env(safe-area-inset-left));
+    right: max(12px, env(safe-area-inset-right));
+    bottom: 0;
+    z-index: 20;
+
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+
+    max-height: 40vh;
+    max-height: 40dvh;
+    padding-bottom: max(12px, env(safe-area-inset-bottom));
+
+    pointer-events: none;
+  }
+
+  .controls-dock > * {
+    pointer-events: auto;
+  }
+
+  /* Panel desplegado: ocupa el alto sobrante del dock con scroll interno. */
+  .floating-sidebar .floating-controls {
+    flex: 0 1 auto;
+    min-height: 0;
+
+    overflow-y: auto;
+    overflow-x: hidden;
+    overscroll-behavior: contain;
+
+    padding: 14px;
+    border-radius: 14px;
+    /* Opaco para que el canvas no reste legibilidad a los controles. */
+    background: rgb(15, 23, 42);
+  }
+
+  .dock-bar {
+    flex-shrink: 0;
+
+    display: flex;
+    gap: 8px;
+
+    padding: 6px;
+    border: 1px solid rgba(148, 163, 184, 0.16);
+    border-radius: 999px;
+    background: rgba(15, 23, 42, 0.85);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+  }
+
+  .dock-bar .panel-toggle {
+    min-width: 0;
+    min-height: 44px;
+  }
+
+  #dock-controls-toggle {
+    flex: 1 1 auto;
+  }
+
+  #dock-pause {
+    flex: 0 0 auto;
+  }
+
+  .dock-bar .panel-toggle:disabled {
+    cursor: not-allowed;
+    opacity: 0.55;
+  }
+}
+
+/* Móvil horizontal: se gana alto quitando el subtítulo del encabezado. */
+@media (max-height: 500px) {
+  .floating-header {
+    padding: 10px 16px;
+  }
+
+  .floating-header p {
+    display: none;
+  }
 }
