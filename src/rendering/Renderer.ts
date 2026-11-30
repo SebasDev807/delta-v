@@ -1,4 +1,5 @@
 import type { CelestialBody, Vector2D } from "../simulation/CelestialBody";
+import type { ScenarioBody } from "../simulation/Scenario";
 import type { VectorDisplayOptions, VectorReference } from "./interfaces";
 
 /**
@@ -38,6 +39,7 @@ export interface CameraOptions {
 export class Renderer {
   private readonly canvas: HTMLCanvasElement;
   private readonly context: CanvasRenderingContext2D;
+  private readonly bodyColors?: ReadonlyMap<string, string>;
 
   /**
    * Opciones actuales de representación de vectores.
@@ -49,7 +51,7 @@ export class Renderer {
     accelerationScale: 20_000,
   };
 
-  private readonly trails = new Map<string, Vector2D[]>();
+  private readonly trails = new Map<CelestialBody, Vector2D[]>();
   /**
    * Configuración de la cámara usada por el renderizador.
    */
@@ -59,12 +61,14 @@ export class Renderer {
    * Crea una nueva instancia del renderizador.
    *
    * @param canvas - Superficie de dibujo HTML usada para representar la simulación.
+   * @param bodyColors - Colores de relleno por identificador de cuerpo.
    *
    * @throws {Error}
    * Se lanza si no es posible obtener el contexto 2D del canvas.
    */
-  constructor(canvas: HTMLCanvasElement) {
+  constructor(canvas: HTMLCanvasElement, bodyColors?: ReadonlyMap<string, string>) {
     this.canvas = canvas;
+    this.bodyColors = bodyColors;
 
     const context = canvas.getContext("2d");
 
@@ -133,7 +137,7 @@ export class Renderer {
    * del mundo y la transformación actual de cámara.
    */
   public render(
-    bodies: readonly CelestialBody[],
+    bodies: readonly ScenarioBody[],
     reference: VectorReference = {
       velocity: { x: 0, y: 0 },
       acceleration: { x: 0, y: 0 },
@@ -218,7 +222,7 @@ export class Renderer {
     const maxTrailLength = 600;
 
     for (const body of bodies) {
-      const existingTrail = this.trails.get(body.name) ?? [];
+      const existingTrail = this.trails.get(body) ?? [];
 
       existingTrail.push({
         x: body.position.x,
@@ -229,7 +233,7 @@ export class Renderer {
         existingTrail.shift();
       }
 
-      this.trails.set(body.name, existingTrail);
+      this.trails.set(body, existingTrail);
     }
   }
 
@@ -242,7 +246,7 @@ export class Renderer {
     context.save();
     context.lineWidth = 1.5;
 
-    for (const [, trail] of this.trails) {
+    for (const trail of this.trails.values()) {
       if (trail.length < 2) continue;
 
       context.beginPath();
@@ -267,7 +271,7 @@ export class Renderer {
    *
    * @param bodies - Cuerpos a representar visualmente.
    */
-  private drawBodies(bodies: readonly CelestialBody[]): void {
+  private drawBodies(bodies: readonly ScenarioBody[]): void {
     for (const body of bodies) {
       this.drawBody(body);
     }
@@ -283,7 +287,7 @@ export class Renderer {
    * Debido a la enorme diferencia entre tamaños astronómicos y
    * distancias orbitales, se aplica un radio mínimo visible.
    */
-  private drawBody(body: CelestialBody): void {
+  private drawBody(body: ScenarioBody): void {
     const { context } = this;
     const position = this.worldToScreen(body.position);
 
@@ -296,7 +300,7 @@ export class Renderer {
 
     context.beginPath();
     context.arc(position.x, position.y, radiusInPixels, 0, Math.PI * 2);
-    context.fillStyle = body.color;
+    context.fillStyle = this.bodyColors?.get(body.id) ?? "#e2e8f0";
     context.fill();
 
     context.strokeStyle = "rgba(255, 255, 255, 0.35)";
@@ -531,11 +535,11 @@ export class Renderer {
    * Si varios cuerpos coinciden visualmente, selecciona
    * el más cercano al cursor.
    */
-  public pickBody(
+  public pickBody<T extends CelestialBody>(
     screen: Vector2D,
-    bodies: readonly CelestialBody[]
-  ): CelestialBody | null {
-    let selected: CelestialBody | null = null;
+    bodies: readonly T[]
+  ): T | null {
+    let selected: T | null = null;
     let closestDistance = Infinity;
 
     for (const body of bodies) {

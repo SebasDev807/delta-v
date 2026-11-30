@@ -2,7 +2,7 @@
 
 ## Alcance
 
-Modelo **newtoniano bidimensional** del sistema Tierra–Luna, con condiciones iniciales circulares idealizadas. La gravedad actúa entre masas puntuales; cada cuerpo almacena un radio para visualización. No se simulan colisiones ni la influencia solar.
+Modelo **newtoniano bidimensional** de N cuerpos. El escenario incluido representa Tierra–Luna con condiciones iniciales circulares idealizadas y sin influencia solar. La gravedad actúa entre masas puntuales. Cada cuerpo almacena su radio para visualización. No se simulan colisiones.
 
 ## Unidades
 
@@ -41,7 +41,7 @@ La aceleración total es la suma vectorial de las contribuciones de los demás c
 
 ## Integración temporal
 
-Con paso fijo `Δt`, Velocity Verlet utiliza:
+Cada escenario define su paso fijo `physicsDt` en segundos. Tierra–Luna usa 60 s. Para un paso `Δt`, Velocity Verlet utiliza:
 
 \[
 \vec r_{n+1}=\vec r_n+\vec v_n\Delta t+\tfrac12\vec a_n\Delta t^2
@@ -55,7 +55,7 @@ Primero se actualizan **todas** las posiciones, luego se recalculan las acelerac
 
 Si un paso falla, la simulación restaura las posiciones, velocidades y aceleraciones previas y conserva el tiempo simulado. Ante una distancia cero, la interfaz pausa la integración, conserva las últimas métricas mostradas y señala en el HUD que hay que reiniciar. Los controles de cámara siguen disponibles. Después de reiniciar se puede reanudar la simulación.
 
-## Condiciones iniciales circulares
+## Condiciones iniciales circulares de Tierra–Luna
 
 - Masa total: `M = M_T + M_L`.
 - Distancias al baricentro: `r_T = d M_L / M`, `r_L = d M_T / M`.
@@ -67,8 +67,8 @@ La velocidad relativa circular inicial es aproximadamente **1.024 km/s**. La pos
 
 ## Diagnósticos
 
-- Distancia: `|r_L - r_T|`.
-- Rapidez relativa: `|v_L - v_T|`.
+- Distancia entre los cuerpos `i` y `j`: `|r_j - r_i|`.
+- Rapidez relativa entre los cuerpos `i` y `j`: `|v_j - v_i|`.
 - Energía total: `Σ (1/2 m_i |v_i|²) − Σ_{i<j} (Gm_i m_j/r_ij)`.
 - Error energético relativo porcentual: `100 × |(E − E₀)/E₀|`, si `E₀ ≠ 0`.
 

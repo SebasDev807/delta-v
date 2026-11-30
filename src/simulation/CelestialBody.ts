@@ -15,6 +15,5 @@ export interface CelestialBody {
     position: Vector2D;
     velocity: Vector2D;
     acceleration: Vector2D;
-    color: string;
     radius: number;
 }

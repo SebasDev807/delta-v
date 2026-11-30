@@ -4,6 +4,16 @@
 
 La interfaz utiliza un canvas de pantalla completa y paneles flotantes translúcidos para no ocultar el espacio de simulación. El HUD informa datos físicos y los controles modifican el reloj o la cámara.
 
+### Paneles plegables
+
+- En el encabezado, fuera de los paneles para que siempre estén disponibles, hay dos botones: «Ocultar datos» / «Mostrar datos» y «Ocultar controles» / «Mostrar controles». Exponen su estado con `aria-expanded` y apuntan a su panel con `aria-controls` (`orbital-data` y `simulation-controls`). Ambos usan `setupPanelToggle` en `main.ts`.
+- Estado inicial: los controles se abren en escritorio y empiezan cerrados en pantallas estrechas (`max-width: 768px`, constante `NARROW_SCREEN_QUERY`); los datos orbitales empiezan siempre visibles. Mientras el usuario no pulse un botón, su panel sigue al punto de corte; tras su elección, redimensionar la ventana ya no lo cambia.
+- Ocultar usa el atributo `hidden`: el contenido sale del orden de tabulación, pero no se destruye, así que los controles conservan sus valores. La pausa, la cámara y la simulación no se ven afectadas.
+- Si la simulación se detiene por `CoincidentBodiesError`, el panel de datos se abre automáticamente, porque contiene el aviso que pide reiniciar.
+- Encabezado y paneles viven en una capa en columna (`.overlay-layer`). Los paneles ocupan como máximo la altura restante y se desplazan en vertical, sin scroll horizontal.
+- En pantallas estrechas (≤ 768 px) los paneles usan todo el ancho y los datos orbitales se muestran como barra superior compacta: rejilla de métricas, fondo opaco y `position: sticky`, para que sigan visibles mientras los controles se desplazan por debajo. El título «Datos orbitales» queda solo para lectores de pantalla.
+- En móvil (≤ 560 px) el encabezado se compacta en dos filas (título y estado; los dos botones a partes iguales) y oculta el subtítulo.
+
 ## Interacciones
 
 | Control | Efecto |
@@ -12,6 +22,8 @@ La interfaz utiliza un canvas de pantalla completa y paneles flotantes translúc
 | Rueda del ratón | Zoom alrededor del cursor |
 | Clic en Tierra/Luna | Activa seguimiento del cuerpo seleccionado |
 | Selector de cámara | Libre / Tierra / Luna |
+| Ocultar / Mostrar datos | Pliega o despliega el panel de datos orbitales sin alterar la simulación |
+| Ocultar / Mostrar controles | Pliega o despliega el panel de controles sin alterar la simulación |
 | Pausar | Detiene la integración física, no la cámara |
 | Reiniciar | Restaura condiciones iniciales y limpia trayectorias |
 | Velocidad temporal | Cambia segundos simulados por segundo real |
@@ -41,6 +53,6 @@ La interfaz utiliza un canvas de pantalla completa y paneles flotantes translúc
 
 - Las trayectorias se actualizan desde el render; sería preferible muestrearlas a intervalos fijos de tiempo simulado.
 - La rejilla no tiene aún rotulación de escala física.
-- El panel flotante necesita mayor refinamiento para pantallas estrechas y dispositivos táctiles.
+- Los controles necesitan aún refinamiento para dispositivos táctiles (tamaño de objetivos, gestos de zoom).
 - El canvas puede mejorarse para pantallas de alta densidad de píxeles (`devicePixelRatio`).
 - Conviene separar progresivamente el controlador de cámara y el HUD del archivo `main.ts`.

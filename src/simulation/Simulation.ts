@@ -1,34 +1,40 @@
-import {
-    G,
-    EARTH_MASS,
-    EARTH_MOON_DISTANCE,
-    EARTH_RADIUS, MOON_MASS,
-    MOON_RADIUS
-} from "../physics/constants";
-
 import { calculateAccelerations, velocityVerlet } from "../physics/integrator";
-import type { CelestialBody } from "./CelestialBody";
+import { earthMoonScenario } from "./earthMoonScenario";
+import type { InitialBody, Scenario, ScenarioBody } from "./Scenario";
 
-/**
- * Representa el sistema gravitacional de la Tierra y la Luna.
- * 
- * @remarks
- * Inicializa ambos cuerpos en una orbita circular
- * idealizada alrededor de su baricentro.
- * 
- * 
- * No considera la influencia gravitacional del Sol ni de otros cuerpos celestes.
- * 
- */
+/** Evoluciona los cuerpos de un escenario gravitacional en unidades del SI. */
 export class Simulation {
 
-    public readonly bodies: CelestialBody[] = [];
+    public readonly bodies: ScenarioBody[] = [];
+    /** Paso fijo del escenario en segundos. */
+    public readonly physicsDt: number;
+    readonly #initialBodies: readonly InitialBody[];
     #simulatedSeconds = 0;
 
     /**
-     * Crea el escenario baricéntrico con sus aceleraciones gravitatorias iniciales.
+     * Crea una escena independiente con sus aceleraciones gravitatorias iniciales.
+     * @param scenario - Condiciones físicas. Por defecto se usa Tierra–Luna.
+     * @throws {RangeError} Si hay menos de dos cuerpos o el paso no es positivo y finito.
+     * @throws {Error} Si los identificadores no son únicos y no vacíos o hay cuerpos coincidentes.
      */
-    constructor() {
+    constructor(scenario: Scenario = earthMoonScenario) {
+        if (scenario.bodies.length < 2) {
+            throw new RangeError("El escenario debe incluir al menos dos cuerpos.");
+        }
+        if (!Number.isFinite(scenario.physicsDt) || scenario.physicsDt <= 0) {
+            throw new RangeError("El paso del escenario debe ser positivo y finito.");
+        }
+        const ids = new Set(scenario.bodies.map((body) => body.id));
+        if (ids.has("") || ids.size !== scenario.bodies.length) {
+            throw new Error("Los identificadores de los cuerpos deben ser únicos y no vacíos.");
+        }
+
+        this.physicsDt = scenario.physicsDt;
+        this.#initialBodies = scenario.bodies.map((body) => ({
+            ...body,
+            position: { ...body.position },
+            velocity: { ...body.velocity },
+        }));
         this.reset();
     }
 
@@ -39,43 +45,13 @@ export class Simulation {
 
     /** Restaura las condiciones iniciales en unidades del SI y pone el reloj a cero. */
     public reset(): void {
-        const totalMass = EARTH_MASS + MOON_MASS;
-        const distance = EARTH_MOON_DISTANCE;
-
-        //Distancias al baricentro
-        const earthDistance = (MOON_MASS / totalMass) * distance;
-        const moonDistance = (EARTH_MASS / totalMass) * distance;
-
-        // Velocidad angular de la orbita circular
-        const omega = Math.sqrt(
-            (G * totalMass) / (distance ** 3)
-        )
-
-        console.log("Velocidad angular:", omega);
-        console.log("Velocidad Tierra:", omega * earthDistance);
-        console.log("Velocidad Luna:", omega * moonDistance);
-
-        const earth: CelestialBody = {
-            name: "Tierra",
-            mass: EARTH_MASS,
-            radius: EARTH_RADIUS,
-            position: { x: -earthDistance, y: 0 },
-            velocity: { x: 0, y: -omega * earthDistance },
+        const bodies = this.#initialBodies.map((body): ScenarioBody => ({
+            ...body,
+            position: { ...body.position },
+            velocity: { ...body.velocity },
             acceleration: { x: 0, y: 0 },
-            color: "#3b82f6",
-        }
+        }));
 
-        const moon: CelestialBody = {
-            name: "Luna",
-            mass: MOON_MASS,
-            radius: MOON_RADIUS,
-            position: { x: moonDistance, y: 0 },
-            velocity: { x: 0, y: omega * moonDistance },
-            acceleration: { x: 0, y: 0 },
-            color: "#d1d5db",
-        }
-
-        const bodies = [earth, moon];
         calculateAccelerations(bodies).forEach((acceleration, index) => {
             bodies[index].acceleration = acceleration;
         });
@@ -85,13 +61,13 @@ export class Simulation {
     }
 
     /**
-     * Avanza el sistema Tierra–Luna. Si falla el paso, restaura todos los vectores
+     * Avanza el sistema gravitacional. Si falla el paso, restaura todos los vectores
      * al estado anterior y conserva el tiempo simulado.
      *
-     * @param dt - Intervalo de integración en segundos, positivo y finito.
+     * @param dt - Intervalo de integración en segundos, positivo y finito. Por defecto usa el del escenario.
      * @throws El error original del integrador, incluida una distancia nula entre cuerpos.
      */
-    public update(dt: number): void {
+    public update(dt: number = this.physicsDt): void {
         const previousState = this.bodies.map((body) => ({
             body,
             position: { ...body.position },

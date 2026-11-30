@@ -14,7 +14,6 @@ function cuerpo(propiedades: Partial<CelestialBody> = {}): CelestialBody {
     position: { x: 0, y: 0 },
     velocity: { x: 0, y: 0 },
     acceleration: { x: 0, y: 0 },
-    color: "#fff",
     ...propiedades,
   };
 }

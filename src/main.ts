@@ -1,16 +1,14 @@
 
 import "./style.css";
 
-import { EARTH_MOON_DISTANCE } from "./physics/constants";
-
-import {
-  distanceBetween,
-  relativeSpeed,
-  totalMechanicalEnergy,
-} from "./physics/diagnostics";
+import { totalMechanicalEnergy } from "./physics/diagnostics";
 import { CoincidentBodiesError } from "./physics/gravity";
 
 import type { VectorReference } from "./rendering/interfaces";
+import { formatHudRows } from "./rendering/hud";
+import { earthMoonPresentation, type ScenarioPresentation } from "./rendering/scenarioPresentation";
+import { earthMoonScenario } from "./simulation/earthMoonScenario";
+import type { Scenario } from "./simulation/Scenario";
 import { Simulation } from "./simulation/Simulation";
 import { Renderer } from "./rendering/Renderer";
 
@@ -34,22 +32,92 @@ function requireElement<T extends HTMLElement>(
   return element;
 }
 
+/** Consulta de medios que define una pantalla estrecha (coincide con `style.css`). */
+const NARROW_SCREEN_QUERY = "(max-width: 768px)";
+
+/** Textos del botón que muestra u oculta un panel. */
+interface PanelToggleLabels {
+  /** Texto cuando el panel está abierto (la acción es ocultarlo). */
+  hide: string;
+  /** Texto cuando el panel está cerrado (la acción es mostrarlo). */
+  show: string;
+}
+
+/** Control programático de un panel plegable. */
+interface PanelToggle {
+  /** Abre el panel sin contarlo como elección del usuario. */
+  open(): void;
+}
+
+/**
+ * Hace que un panel flotante se pueda mostrar u ocultar con un botón externo.
+ *
+ * @param toggle - Botón fuera del panel; su `aria-controls` debe apuntar al `id` del panel.
+ * @param panel - Panel que se muestra u oculta.
+ * @param labels - Textos del botón en cada estado.
+ * @param initialOpen - Decide el estado inicial según si la pantalla es estrecha.
+ * @returns Control para abrir el panel desde el código.
+ *
+ * @remarks
+ * Mientras el usuario no pulse el botón, el panel sigue a `initialOpen` cuando
+ * se cruza el punto de corte; tras su primera elección, redimensionar ya no lo cambia.
+ *
+ * Ocultar usa el atributo `hidden`, que saca el contenido del orden de
+ * tabulación sin destruirlo: valores de controles, pausa y cámara se conservan.
+ */
+function setupPanelToggle(
+  toggle: HTMLButtonElement,
+  panel: HTMLElement,
+  labels: PanelToggleLabels,
+  initialOpen: (isNarrow: boolean) => boolean
+): PanelToggle {
+  const narrowScreen = window.matchMedia(NARROW_SCREEN_QUERY);
+  let userHasChosen = false;
+  let isOpen = true;
+
+  const setOpen = (open: boolean): void => {
+    isOpen = open;
+    panel.hidden = !open;
+    toggle.setAttribute("aria-expanded", String(open));
+    toggle.textContent = open ? labels.hide : labels.show;
+  };
+
+  toggle.addEventListener("click", () => {
+    userHasChosen = true;
+    setOpen(!isOpen);
+  });
+
+  narrowScreen.addEventListener("change", (event) => {
+    if (!userHasChosen) setOpen(initialOpen(event.matches));
+  });
+
+  setOpen(initialOpen(narrowScreen.matches));
+
+  return { open: () => setOpen(true) };
+}
+
 /**
  * Inicializa el simulador orbital y sus controles.
+ *
+ * @param scenario - Definición física del escenario.
+ * @param presentation - Configuración del HUD y de la cámara.
  *
  * @remarks
  * Mantiene separado el tiempo físico del tiempo real
  * y utiliza un acumulador de tiempo con paso fijo.
  */
-function main(): void {
+function main(scenario: Scenario, presentation: ScenarioPresentation): void {
   const app = requireElement<HTMLDivElement>("#app");
-
+  const simulation = new Simulation(scenario);
 
   app.innerHTML = `
   <div class="app-shell">
 
     <!-- Lienzo principal -->
     <canvas id="orbital-canvas"></canvas>
+
+    <!-- Capa de interfaz superpuesta al lienzo -->
+    <div class="overlay-layer">
 
     <!-- Encabezado flotante -->
     <header class="floating-header">
@@ -58,47 +126,45 @@ function main(): void {
         <p>Laboratorio de mecánica orbital</p>
       </div>
 
-      <span id="status" class="status-badge">
-        En ejecución
-      </span>
+      <div class="header-actions">
+        <span id="status" class="status-badge">
+          En ejecución
+        </span>
+
+        <!-- Botones fuera de los paneles para que siempre estén disponibles -->
+        <button
+          id="data-toggle"
+          class="panel-toggle"
+          type="button"
+          aria-controls="orbital-data"
+          aria-expanded="true"
+        >
+          Ocultar datos
+        </button>
+
+        <button
+          id="controls-toggle"
+          class="panel-toggle"
+          type="button"
+          aria-controls="simulation-controls"
+          aria-expanded="true"
+        >
+          Ocultar controles
+        </button>
+      </div>
     </header>
 
     <!-- Contenedor de paneles flotantes -->
     <div class="floating-sidebar">
 
       <!-- Panel de información orbital -->
-      <aside class="floating-panel">
+      <aside id="orbital-data" class="floating-panel" aria-label="Datos orbitales">
         <h2>Datos orbitales</h2>
         <div id="simulation-error" class="simulation-error" role="alert"></div>
-
-        <div class="metric">
-          <span>Tiempo transcurrido</span>
-          <strong id="elapsed">0 días</strong>
-        </div>
-
-        <div class="metric">
-          <span>Distancia Tierra-Luna</span>
-          <strong id="distance">—</strong>
-        </div>
-
-        <div class="metric">
-          <span>Velocidad relativa</span>
-          <strong id="speed">—</strong>
-        </div>
-
-        <div class="metric">
-          <span>Energía mecánica</span>
-          <strong id="energy">—</strong>
-        </div>
-
-        <div class="metric">
-          <span>Variación de energía</span>
-          <strong id="energy-error">—</strong>
-        </div>
       </aside>
 
       <!-- Panel de controles -->
-      <section class="floating-controls">
+      <section id="simulation-controls" class="floating-controls" aria-label="Controles">
         <h2>Controles</h2>
 
         <!-- Control de simulación -->
@@ -158,16 +224,8 @@ function main(): void {
         </label>
 
         <select id="camera-target">
-          <option value="free">
+          <option value="">
             Cámara libre
-          </option>
-
-          <option value="earth">
-            Seguir la Tierra
-          </option>
-
-          <option value="moon">
-            Seguir la Luna
           </option>
         </select>
 
@@ -246,6 +304,7 @@ function main(): void {
       </section>
 
     </div>
+    </div>
   </div>
 `;
 
@@ -261,8 +320,20 @@ function main(): void {
   const timeScaleSelect =
     requireElement<HTMLSelectElement>("#time-scale");
 
-  const renderer = new Renderer(canvas);
+  const renderer = new Renderer(canvas, presentation.bodyColors);
 
+  const hud = requireElement<HTMLElement>("#orbital-data");
+  const hudValues = presentation.hudMetrics.map(({ id, label }) => {
+    const row = document.createElement("div");
+    row.className = "metric";
+    const caption = document.createElement("span");
+    caption.textContent = label;
+    const value = document.createElement("strong");
+    value.id = id;
+    row.append(caption, value);
+    hud.append(row);
+    return value;
+  });
 
   const velocityCheckbox =
     requireElement<HTMLInputElement>("#show-velocity");
@@ -322,39 +393,27 @@ function main(): void {
 
 
 
-  /**
-   * Modos disponibles para posicionar la cámara.
-   *
-   * @remarks
-   * El modo libre permite desplazamiento manual.
-   * Los otros modos mantienen centrado un cuerpo celeste.
-   */
-  type CameraMode = "free" | "earth" | "moon";
-
-  let cameraMode: CameraMode = "free";
-
+  let cameraTargetId: string | null = null;
   const cameraTarget =
     requireElement<HTMLSelectElement>("#camera-target");
+  const vectorReferenceLabel = requireElement<HTMLElement>("#vector-reference-label");
+
+  for (const { id, name } of simulation.bodies) {
+    const option = document.createElement("option");
+    option.value = id;
+    option.textContent = presentation.followLabels?.get(id) ?? `Seguir ${name}`;
+    cameraTarget.append(option);
+  }
+
+  const getTrackedBody = () => simulation.bodies.find((body) => body.id === cameraTargetId);
 
   /**
-   * Modifica el objetivo de seguimiento de la cámara.
-   *
-   * @param mode - Nuevo modo de cámara.
-   *
-   * @remarks
-   * Este procedimiento solo modifica el estado visual.
-   * No altera posiciones, velocidades ni aceleraciones.
+   * Cambia el cuerpo seguido, o activa la cámara libre si el ID es nulo.
    */
-
-  /**
-   * Cambia el modo de seguimiento de cámara.
-   *
-   * @param mode - Modo de cámara seleccionado.
-   */
-  const setCameraMode = (mode: CameraMode): void => {
-    cameraMode = mode;
-    cameraTarget.value = mode;
-    updateVectorReferenceLabel();
+  const setCameraTarget = (id: string | null): void => {
+    cameraTargetId = id;
+    cameraTarget.value = id ?? "";
+    vectorReferenceLabel.textContent = `Referencia: ${getTrackedBody()?.name ?? "baricentro"}`;
   };
 
   /**
@@ -367,18 +426,12 @@ function main(): void {
    * En modo libre no modifica el centro de cámara.
    */
   const updateCameraTracking = (): void => {
-    if (cameraMode === "free") return;
-
-    const targetIndex = cameraMode === "earth" ? 0 : 1;
-    const target = simulation.bodies[targetIndex];
-
-    if (!target) return;
-
-    renderer.setCameraCenter(target.position);
+    const target = getTrackedBody();
+    if (target) renderer.setCameraCenter(target.position);
   };
 
   cameraTarget.addEventListener("change", () => {
-    setCameraMode(cameraTarget.value as CameraMode);
+    setCameraTarget(cameraTarget.value || null);
     updateCameraTracking();
   });
 
@@ -398,42 +451,19 @@ function main(): void {
    * demás para visualizar el movimiento relativo.
    */
   const getVectorReference = (): VectorReference => {
-    if (cameraMode === "free") {
+    const target = getTrackedBody();
+    if (!target) {
       return {
         velocity: { x: 0, y: 0 },
         acceleration: { x: 0, y: 0 },
       };
     }
 
-    const index = cameraMode === "earth" ? 0 : 1;
-    const target = simulation.bodies[index];
-
     return {
       velocity: { ...target.velocity },
       acceleration: { ...target.acceleration },
     };
   };
-
-  /**
-   * Actualiza la indicación del sistema de referencia
-   * utilizado para representar los vectores.
-   */
-  const updateVectorReferenceLabel = (): void => {
-    const label = requireElement<HTMLElement>(
-      "#vector-reference-label"
-    );
-
-    const descriptions = {
-      free: "Referencia: baricentro",
-      earth: "Referencia: Tierra",
-      moon: "Referencia: Luna",
-    };
-
-    label.textContent = descriptions[cameraMode];
-  };
-
-
-
 
   let activePointerId: number | null = null;
   let isDragging = false;
@@ -517,7 +547,7 @@ function main(): void {
       totalDistance >= DRAG_THRESHOLD
     ) {
       isDragging = true;
-      setCameraMode("free");
+      setCameraTarget(null);
       canvas.classList.add("dragging");
     }
 
@@ -553,11 +583,7 @@ function main(): void {
         simulation.bodies
       );
 
-      if (selected === simulation.bodies[0]) {
-        setCameraMode("earth");
-      } else if (selected === simulation.bodies[1]) {
-        setCameraMode("moon");
-      }
+      if (selected) setCameraTarget(selected.id);
     }
 
     activePointerId = null;
@@ -609,7 +635,7 @@ function main(): void {
    * en el origen del sistema de coordenadas.
    */
   const resetCamera = (): void => {
-    setCameraMode("free");
+    setCameraTarget(null);
 
     renderer.setCameraCenter({
       x: 0,
@@ -618,11 +644,6 @@ function main(): void {
 
     resetCameraScale();
   };
-
-  requireElement<HTMLButtonElement>(
-    "#reset-camera"
-  ).addEventListener("click", resetCamera);
-
 
   canvas.addEventListener("pointerdown", handlePointerDown);
   canvas.addEventListener("pointermove", handlePointerMove);
@@ -645,9 +666,7 @@ function main(): void {
   );
 
 
-  const simulation = new Simulation();
-
-  const physicsDt = 60;
+  const { physicsDt } = simulation;
   let timeScale = Number(timeScaleSelect.value);
   let isPaused = false;
   let simulationError: CoincidentBodiesError | null = null;
@@ -669,23 +688,14 @@ function main(): void {
    * pequeña del canvas para mantener la órbita visible.
    */
 
-  /**
-   * Ajusta la escala espacial inicial de la cámara
-   * para representar la órbita Tierra-Luna.
-   *
-   * @returns No retorna valor.
-   */
+  /** Convierte la extensión inicial del escenario en metros por píxel. */
   const resetCameraScale = (): void => {
     const smallestDimension = Math.max(
       1,
       Math.min(canvas.clientWidth, canvas.clientHeight)
     );
 
-    const baseScale =
-      (2.5 * EARTH_MOON_DISTANCE) /
-      smallestDimension;
-
-    renderer.setScale(baseScale);
+    renderer.setScale(presentation.initialCameraSpan / smallestDimension);
   };
 
   /**
@@ -703,35 +713,14 @@ function main(): void {
    * Actualiza los indicadores científicos del panel.
    */
   const updateHud = (): void => {
-    const [earth, moon] = simulation.bodies;
-
-    const distance = distanceBetween(earth, moon);
-    const speed = relativeSpeed(earth, moon);
-    const energy = totalMechanicalEnergy(
-      simulation.bodies
-    );
-
-    const energyError =
-      Math.abs((energy - initialEnergy) / initialEnergy) *
-      100;
-
-    requireElement<HTMLElement>("#elapsed").textContent =
-      `${(simulation.simulatedSeconds / 86400).toFixed(2)} días`;
-
-    requireElement<HTMLElement>("#distance").textContent =
-      `${(distance / 1000).toLocaleString("es-CO", {
-        maximumFractionDigits: 2,
-      })} km`;
-
-    requireElement<HTMLElement>("#speed").textContent =
-      `${(speed / 1000).toFixed(4)} km/s`;
-
-    requireElement<HTMLElement>("#energy").textContent =
-      `${energy.toExponential(4)} J`;
-
-    requireElement<HTMLElement>(
-      "#energy-error"
-    ).textContent = `${energyError.toExponential(3)} %`;
+    const rows = formatHudRows(presentation.hudMetrics, {
+      bodies: simulation.bodies,
+      simulatedSeconds: simulation.simulatedSeconds,
+      initialEnergy,
+    });
+    rows.forEach(({ value }, index) => {
+      hudValues[index].textContent = value;
+    });
   };
 
   /** Refleja la pausa y muestra el aviso cuando es necesario reiniciar. */
@@ -811,6 +800,21 @@ function main(): void {
 
   window.addEventListener("resize", resize);
 
+  setupPanelToggle(
+    requireElement<HTMLButtonElement>("#controls-toggle"),
+    requireElement<HTMLElement>("#simulation-controls"),
+    { hide: "Ocultar controles", show: "Mostrar controles" },
+    (isNarrow) => !isNarrow
+  );
+
+  // Los datos empiezan visibles siempre; en móvil se muestran como barra superior.
+  const dataPanel = setupPanelToggle(
+    requireElement<HTMLButtonElement>("#data-toggle"),
+    hud,
+    { hide: "Ocultar datos", show: "Mostrar datos" },
+    () => true
+  );
+
   resize();
   resetCameraScale();
   updateHud();
@@ -820,7 +824,7 @@ function main(): void {
    * @param now - Marca temporal del navegador en milisegundos.
    *
    * @remarks
-   * Usa pasos físicos fijos de 60 segundos y limita el
+   * Usa el paso físico fijo del escenario y limita el
    * tiempo real por cuadro para evitar acumulaciones enormes
    * cuando la pestaña ha estado inactiva.
    */
@@ -837,12 +841,14 @@ function main(): void {
 
       while (accumulator >= physicsDt) {
         try {
-          simulation.update(physicsDt);
+          simulation.update();
         } catch (error) {
           if (!(error instanceof CoincidentBodiesError)) throw error;
 
           simulationError = error;
           isPaused = true;
+          // El aviso vive en el panel de datos: debe quedar visible.
+          dataPanel.open();
           accumulator = 0;
           updatePauseControls();
           break;
@@ -868,4 +874,4 @@ function main(): void {
   requestAnimationFrame(frame);
 }
 
-main();
+main(earthMoonScenario, earthMoonPresentation);

@@ -10,6 +10,8 @@ Separar **modelo físico**, **estado de simulación**, **representación** e **i
 flowchart TD
     UI[Interfaz y eventos - main.ts] --> CLOCK[Reloj de simulación]
     CLOCK --> SIM[Simulation.ts]
+    SCENE[Definición física del escenario] --> SIM
+    PRESENTATION[Configuración de presentación] --> UI
     SIM --> INT[integrator.ts - Velocity Verlet]
     INT --> GRAV[gravity.ts - aceleración gravitacional]
     SIM --> BODY[CelestialBody.ts - estado de cuerpos]
@@ -28,7 +30,10 @@ flowchart TD
 | `physics/integrator.ts` | Actualizar posiciones y velocidades con paso fijo | Gestionar botones |
 | `physics/diagnostics.ts` | Calcular distancia, rapidez relativa y energía | Modificar la escena |
 | `simulation/CelestialBody.ts` | Declarar propiedades y vectores de un cuerpo | Ejecutar física por sí mismo |
-| `simulation/Simulation.ts` | Configurar el sistema Tierra–Luna, actualizarlo y registrar el tiempo de los pasos completados | Manejar Canvas |
+| `simulation/Scenario.ts` | Definir cuerpos y condiciones iniciales en SI, y el paso fijo en segundos | Definir métricas o escalas gráficas |
+| `simulation/Simulation.ts` | Construir y actualizar los cuerpos del escenario y registrar el tiempo de los pasos completados | Manejar Canvas |
+| `rendering/scenarioPresentation.ts` | Configurar escala inicial, colores, seguimiento y métricas del HUD por escenario | Configurar condiciones iniciales |
+| `rendering/hud.ts` | Calcular y formatear las filas solicitadas a partir del estado físico | Modificar la escena o el DOM |
 | `rendering/Renderer.ts` | Transformar coordenadas, renderizar, cámara, selección y trayectorias | Cambiar masas o fuerzas |
 | `main.ts` | Componer módulos, eventos y panel, y programar pasos a partir del tiempo real | Reimplementar la gravedad |
 | `style.css` | Diseño flotante y estados visuales | Calcular órbitas |
@@ -37,7 +42,7 @@ flowchart TD
 
 1. Medir delta de tiempo real mediante `requestAnimationFrame`.
 2. Acumular el tiempo físico según `timeScale`.
-3. Ejecutar pasos fijos `physicsDt = 60 s` mediante Velocity Verlet.
+3. Ejecutar pasos fijos `physicsDt` definidos por el escenario mediante Velocity Verlet. En Tierra–Luna son de 60 s.
 4. Sincronizar la cámara con el cuerpo seguido si corresponde.
 5. Renderizar cuerpos, trayectorias, rejilla, baricentro y vectores.
 6. Actualizar los indicadores científicos.
@@ -49,13 +54,15 @@ flowchart TD
 - `worldToScreen`: centro de cámara y escala de metros/píxel.
 - `screenToWorld`: transformación inversa usada para zoom al cursor.
 - `pan`: cambia el centro de la cámara; no modifica posiciones físicas.
+- La configuración visual expresa la escala inicial como los metros visibles a lo largo del lado más corto del lienzo. Para Tierra–Luna se usan 2,5 veces la separación inicial.
 
 ## Sistemas de referencia
 
-- La escena inicial usa posiciones y velocidades baricéntricas.
+- Tierra–Luna, el escenario incluido, usa posiciones y velocidades iniciales baricéntricas.
 - Seguir un cuerpo **solo traslada la cámara**.
 - Las flechas de velocidad/aceleración pueden dibujarse relativas al cuerpo seguido restando sus vectores.
 - El historial de trayectorias se guarda en coordenadas del mundo: no constituye una trayectoria relativa recalculada en cada instante.
+- Las métricas de distancia y rapidez relativa identifican los dos cuerpos por ID. La energía se calcula sobre todo el escenario.
 
 ## Convención documental
 

@@ -24,17 +24,37 @@ body {
   overflow: hidden;
 }
 /**
+ * Capa superpuesta al lienzo: encabezado arriba y paneles debajo.
+ * No captura punteros salvo en sus hijos, para no bloquear el canvas.
+ */
+.overlay-layer {
+  position: absolute;
+  inset: 18px;
+
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 14px;
+
+  pointer-events: none;
+  z-index: 10;
+}
+
+.overlay-layer > * {
+  pointer-events: auto;
+}
+
+/**
  * Contenedor vertical de los paneles flotantes.
- * Permite desplazar el contenido sin ocultar métricas.
+ * Ocupa como máximo la altura restante y desplaza su contenido
+ * en vertical, nunca en horizontal.
  */
 .floating-sidebar {
-  position: absolute;
-  top: 110px;
-  left: 18px;
-  bottom: 18px;
+  flex: 0 1 auto;
+  min-height: 0;
 
   width: 320px;
-  max-width: calc(100vw - 36px);
+  max-width: 100%;
 
   display: flex;
   flex-direction: column;
@@ -42,15 +62,14 @@ body {
 
   overflow-y: auto;
   overflow-x: hidden;
+  overscroll-behavior: contain;
 
   padding-right: 5px;
-
-  z-index: 10;
 }
 
 /* Ambos paneles conservan su apariencia de vidrio. */
-.floating-panel,
-.floating-controls {
+.floating-sidebar > .floating-panel,
+.floating-sidebar > .floating-controls {
   position: relative;
   top: auto;
   bottom: auto;
@@ -59,6 +78,11 @@ body {
 
   width: 100%;
   flex-shrink: 0;
+}
+
+/* `hidden` debe ganar a cualquier `display` de los paneles. */
+.floating-sidebar > [hidden] {
+  display: none;
 }
 
 /* Barra de desplazamiento discreta. */
@@ -76,20 +100,69 @@ body {
 }
 
 @media (max-width: 768px) {
+  .overlay-layer {
+    inset: 12px;
+    gap: 12px;
+  }
+
+  /* En móvil los paneles usan todo el ancho disponible. */
   .floating-sidebar {
-    top: 110px;
-    left: 12px;
-    bottom: 12px;
-    width: min(320px, calc(100vw - 24px));
+    width: 100%;
+    gap: 12px;
+    padding-right: 0;
+  }
+
+  /*
+   * Datos orbitales como barra superior compacta: queda fija arriba
+   * mientras los controles se desplazan por debajo.
+   */
+  .floating-sidebar > .floating-panel {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(118px, 1fr));
+    column-gap: 14px;
+
+    padding: 10px 14px;
+    border-radius: 14px;
+    /* Opaco: los controles se desplazan por debajo y no deben transparentarse. */
+    background: rgb(15, 23, 42);
+  }
+
+  .floating-sidebar > .floating-panel[hidden] {
+    display: none;
+  }
+
+  /* El título se conserva para lectores de pantalla, pero no ocupa espacio. */
+  .floating-panel h2 {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .floating-panel .simulation-error {
+    grid-column: 1 / -1;
+  }
+
+  .floating-panel .metric {
+    gap: 2px;
+    padding: 5px 0;
+    border-bottom: 0;
+  }
+
+  .floating-panel .metric span {
+    font-size: 0.66rem;
+  }
+
+  .floating-panel .metric strong {
+    font-size: 0.88rem;
   }
 }
-
-@media (max-width: 560px) {
-  .floating-sidebar {
-    top: 145px;
-  }
-}
-
 
 button,
 select {
@@ -133,9 +206,9 @@ button {
 
 /* Header flotante */
 .floating-header {
-  top: 18px;
-  left: 18px;
-  right: 18px;
+  position: relative;
+  flex-shrink: 0;
+  align-self: stretch;
   padding: 16px 20px;
   display: flex;
   align-items: center;
@@ -153,6 +226,39 @@ button {
   margin: 4px 0 0;
   color: #94a3b8;
   font-size: 0.92rem;
+}
+
+/* Estado y botón de controles */
+.header-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.panel-toggle {
+  padding: 8px 12px;
+  border: 1px solid rgba(96, 165, 250, 0.3);
+  border-radius: 999px;
+  background: rgba(30, 41, 59, 0.72);
+  color: #e2e8f0;
+  font-size: 0.84rem;
+  font-weight: 600;
+  white-space: nowrap;
+  transition:
+    background 0.2s ease,
+    border-color 0.2s ease,
+    box-shadow 0.2s ease;
+}
+
+.panel-toggle:hover {
+  background: rgba(51, 65, 85, 0.82);
+  border-color: rgba(96, 165, 250, 0.45);
+}
+
+.panel-toggle:focus-visible {
+  outline: 2px solid rgba(96, 165, 250, 0.7);
+  outline-offset: 2px;
 }
 
 /* Badge de estado */
@@ -305,18 +411,49 @@ button {
 }
 
 @media (max-width: 560px) {
+  /*
+   * Encabezado compacto en dos filas: título y estado arriba,
+   * los dos botones de paneles a partes iguales debajo.
+   */
   .floating-header {
-    flex-direction: column;
-    align-items: flex-start;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    grid-template-areas:
+      "title status"
+      "data controls";
+    align-items: center;
+    gap: 10px 8px;
   }
 
-  .status-badge {
-    align-self: flex-start;
+  .floating-header > div:first-child {
+    grid-area: title;
   }
 
-  .floating-panel {
-    position: absolute;
-    width: calc(100vw - 24px);
+  .floating-header p {
+    display: none;
+  }
+
+  .header-actions {
+    display: contents;
+  }
+
+  #status {
+    grid-area: status;
+    justify-self: end;
+  }
+
+  #data-toggle {
+    grid-area: data;
+  }
+
+  #controls-toggle {
+    grid-area: controls;
+  }
+
+  .panel-toggle {
+    padding: 8px 6px;
+    font-size: 0.78rem;
+    white-space: normal;
   }
 }
 
@@ -411,35 +548,4 @@ button {
   background: rgba(30, 41, 59, 0.45);
   border-radius: 8px;
   font-size: 12px;
-}
-
-
-.floating-sidebar {
-  position: absolute;
-  top: 110px;
-  left: 18px;
-  bottom: 18px;
-  width: 320px;
-
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-
-  overflow-y: auto;
-  overflow-x: hidden;
-
-  padding-right: 5px;
-  z-index: 10;
-}
-
-.floating-sidebar > .floating-panel,
-.floating-sidebar > .floating-controls {
-  position: relative;
-  top: auto;
-  bottom: auto;
-  left: auto;
-  right: auto;
-
-  width: 100%;
-  flex-shrink: 0;
 }

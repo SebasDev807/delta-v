@@ -173,4 +173,33 @@ describe("Simulación Tierra–Luna", () => {
     expect(cociente).toBeGreaterThanOrEqual(3.8);
     expect(cociente).toBeLessThanOrEqual(4.2);
   });
+
+  it.each([3, 48])("avanza y reinicia un escenario de %i cuerpos con su propio paso", (cantidad) => {
+    const cuerpos = Array.from({ length: cantidad }, (_, indice) => ({
+      id: `cuerpo-${indice}`,
+      name: `Cuerpo ${indice}`,
+      mass: (indice + 1) * 1e12,
+      radius: 1,
+      position: { x: indice * 10_000, y: 0 },
+      velocity: { x: 0, y: indice + 1 },
+    }));
+    const escenario = { bodies: cuerpos, physicsDt: 12 };
+    const simulacion = new Simulation(escenario);
+    const independiente = new Simulation(escenario);
+    const inicial = structuredClone(simulacion.bodies);
+
+    simulacion.update();
+
+    expect(simulacion.simulatedSeconds).toBe(12);
+    expect(simulacion.bodies).toHaveLength(cantidad);
+    expect(simulacion.bodies.every((cuerpo) => cuerpo.position.y !== 0)).toBe(true);
+    expect(independiente.bodies).toStrictEqual(inicial);
+    expect(independiente.simulatedSeconds).toBe(0);
+
+    cuerpos[0].position.x = -50_000;
+    simulacion.reset();
+
+    expect(simulacion.simulatedSeconds).toBe(0);
+    expect(simulacion.bodies).toStrictEqual(inicial);
+  });
 });

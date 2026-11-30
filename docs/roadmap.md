@@ -28,6 +28,7 @@
 
 ## Próxima versión — Estabilidad y calidad del simulador
 
+- [ ] Añadir sistemas planetarios con más cuerpos, empezando por Sol–Tierra–Luna.
 - [ ] Extraer reloj físico y estado de interfaz fuera de `main.ts`.
 - [ ] Incorporar pruebas automatizadas para gravedad, integrador y diagnósticos.
 - [ ] Añadir muestreo de trayectorias basado en tiempo simulado, no en fotogramas.
@@ -50,7 +51,6 @@
 
 - [ ] Permitir crear/eliminar cuerpos desde la interfaz.
 - [ ] Introducir sondas y satélites.
-- [ ] Añadir sistemas planetarios con más cuerpos.
 - [ ] Explorar transferencias de Hohmann y otras trayectorias.
 - [ ] Exportar/importar escenarios y resultados.
 - [ ] Comparar integradores y monitorizar errores numéricos.
